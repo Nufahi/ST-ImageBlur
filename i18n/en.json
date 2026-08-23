@@ -1,0 +1,12 @@
+{
+    "app.title": "Image Blur",
+    "image.hide": "Hide image",
+    "image.reveal": "Reveal image",
+    "set.intro": "Click a generated IIG image in chat to hide it. Click it again to reveal it.",
+    "set.enabled": "Enable image blur",
+    "set.enabledDesc": "Only affects generated images carrying IIG data.",
+    "set.blur": "Blur strength",
+    "set.dim": "Hidden image brightness",
+    "set.clear": "Reveal all images",
+    "set.hint": "Hidden state is remembered separately for every chat. New images are always visible at first."
+}
