@@ -2,7 +2,7 @@
     "app.title": "Image Blur",
     "image.hide": "Hide image",
     "image.reveal": "Reveal image",
-    "set.intro": "Click a generated IIG image in chat to hide it. Click it again to reveal it.",
+    "set.intro": "Use the eye button in the lower corner of an IIG image to hide or reveal it.",
     "set.enabled": "Enable image blur",
     "set.enabledDesc": "Only affects generated images carrying IIG data.",
     "set.blur": "Blur strength",

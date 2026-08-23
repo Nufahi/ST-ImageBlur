@@ -4,6 +4,7 @@
     const MODULE_NAME = 'ST-ImageBlur';
     const SETTINGS_KEY = 'stImageBlur';
     const IMAGE_SELECTOR = '#chat .mes .mes_text img[data-iig-instruction]';
+    const BUTTON_CLASS = 'stib-visibility-button';
     const LOG = '[Image Blur]';
 
     if (window.__stImageBlurDispose) window.__stImageBlurDispose();
@@ -106,6 +107,7 @@
 
     function applyAppearance(image) {
         if (!(image instanceof HTMLImageElement) || !image.matches(IMAGE_SELECTOR)) return;
+        cleanLegacyImageControls(image);
         const enabled = settings().enabled;
         const isHidden = enabled && hiddenSet().has(imageKey(image));
         image.classList.toggle('stib-image', enabled);
@@ -114,31 +116,70 @@
         image.style.setProperty('--stib-dim', `${settings().dim / 100}`);
 
         if (enabled) {
-            if (!image.hasAttribute('tabindex')) {
-                image.tabIndex = 0;
-                image.dataset.stibTabindex = 'added';
-            }
-            image.setAttribute('role', 'button');
-            image.setAttribute('aria-pressed', String(isHidden));
-            image.setAttribute('aria-label', isHidden ? t('image.reveal') : t('image.hide'));
-            image.title = isHidden ? t('image.reveal') : t('image.hide');
+            const button = ensureButton(image);
+            const label = isHidden ? t('image.reveal') : t('image.hide');
+            button.classList.toggle('stib-is-hidden', isHidden);
+            button.setAttribute('aria-pressed', String(isHidden));
+            button.setAttribute('aria-label', label);
+            button.title = label;
+            button.innerHTML = `<i class="fa-solid ${isHidden ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i>`;
         } else {
             cleanImage(image);
         }
     }
 
-    function cleanImage(image) {
-        image.classList.remove('stib-image', 'stib-blurred');
-        image.style.removeProperty('--stib-blur');
-        image.style.removeProperty('--stib-dim');
-        image.removeAttribute('role');
-        image.removeAttribute('aria-pressed');
-        image.removeAttribute('aria-label');
-        image.removeAttribute('title');
+    function ensureButton(image) {
+        let wrapper = image.closest('.iig-image-wrapper');
+        const ownWrapper = image.closest('.stib-image-wrapper');
+
+        if (wrapper && ownWrapper && wrapper !== ownWrapper) {
+            ownWrapper.querySelector(`:scope > .${BUTTON_CLASS}`)?.remove();
+            ownWrapper.before(wrapper);
+            ownWrapper.remove();
+        } else if (!wrapper) {
+            wrapper = ownWrapper;
+        }
+
+        if (!wrapper) {
+            wrapper = document.createElement('span');
+            wrapper.className = 'stib-image-wrapper';
+            image.replaceWith(wrapper);
+            wrapper.appendChild(image);
+        }
+
+        let button = wrapper.querySelector(`:scope > .${BUTTON_CLASS}`);
+        if (!button) {
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = BUTTON_CLASS;
+            if (wrapper.classList.contains('iig-image-wrapper')) button.classList.add('iig-action-btn');
+            wrapper.appendChild(button);
+        }
+        return button;
+    }
+
+    function cleanLegacyImageControls(image) {
+        if (image.getAttribute('role') === 'button' && image.hasAttribute('aria-pressed')) {
+            image.removeAttribute('role');
+            image.removeAttribute('aria-pressed');
+            image.removeAttribute('aria-label');
+            image.removeAttribute('title');
+        }
         if (image.dataset.stibTabindex === 'added') {
             image.removeAttribute('tabindex');
             delete image.dataset.stibTabindex;
         }
+    }
+
+    function cleanImage(image) {
+        cleanLegacyImageControls(image);
+        image.classList.remove('stib-image', 'stib-blurred');
+        image.style.removeProperty('--stib-blur');
+        image.style.removeProperty('--stib-dim');
+
+        const wrapper = image.closest('.iig-image-wrapper, .stib-image-wrapper');
+        wrapper?.querySelector(`:scope > .${BUTTON_CLASS}`)?.remove();
+        if (wrapper?.classList.contains('stib-image-wrapper')) wrapper.replaceWith(image);
     }
 
     function scan(root = document) {
@@ -162,22 +203,11 @@
         applyAppearance(image);
     }
 
-    function targetImage(event) {
-        return event.target instanceof Element ? event.target.closest(IMAGE_SELECTOR) : null;
-    }
-
     function onClick(event) {
-        const image = targetImage(event);
-        if (!image || !settings().enabled) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        toggleImage(image);
-    }
-
-    function onKeydown(event) {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        const image = targetImage(event);
-        if (!image || !settings().enabled) return;
+        const button = event.target instanceof Element ? event.target.closest(`.${BUTTON_CLASS}`) : null;
+        if (!button || !settings().enabled) return;
+        const image = button.parentElement?.querySelector('img[data-iig-instruction]');
+        if (!(image instanceof HTMLImageElement) || !image.matches(IMAGE_SELECTOR)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         toggleImage(image);
@@ -264,7 +294,6 @@
         }, 500);
 
         document.addEventListener('click', onClick, true);
-        document.addEventListener('keydown', onKeydown, true);
         observer = new MutationObserver((records) => {
             for (const record of records) {
                 if (record.type === 'attributes') applyAppearance(record.target);
@@ -284,7 +313,6 @@
             clearInterval(settingsTimer);
             observer?.disconnect();
             document.removeEventListener('click', onClick, true);
-            document.removeEventListener('keydown', onKeydown, true);
             const ctx = context();
             eventBindings.forEach(([event, handler]) => ctx?.eventSource?.removeListener?.(event, handler));
             document.querySelectorAll(IMAGE_SELECTOR).forEach(cleanImage);
