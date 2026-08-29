@@ -43,8 +43,28 @@
     line-height: 1;
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
-    transition: background 150ms ease, transform 150ms ease;
+    transition: background 150ms ease, transform 150ms ease, opacity 150ms ease;
     -webkit-tap-highlight-color: transparent;
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+}
+
+#chat .mes .mes_text .stib-image-wrapper:hover > .stib-visibility-button,
+#chat .mes .mes_text .stib-image-wrapper:focus-within > .stib-visibility-button,
+#chat .mes .mes_text .stib-image-wrapper.stib-touch-active > .stib-visibility-button,
+#chat .mes .mes_text .iig-image-wrapper:hover > .stib-visibility-button,
+#chat .mes .mes_text .iig-image-wrapper:focus-within > .stib-visibility-button,
+#chat .mes .mes_text .iig-image-wrapper.stib-touch-active > .stib-visibility-button,
+#chat .mes .mes_text .iig-img-host:hover > .stib-visibility-button,
+#chat .mes .mes_text .iig-img-host:focus-within > .stib-visibility-button,
+#chat .mes .mes_text .iig-img-host.stib-touch-active > .stib-visibility-button,
+#chat .mes .mes_text .iig-img-wrap:hover > .stib-visibility-button,
+#chat .mes .mes_text .iig-img-wrap:focus-within > .stib-visibility-button,
+#chat .mes .mes_text .iig-img-wrap.stib-touch-active > .stib-visibility-button {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
 }
 
 #chat .mes .mes_text .stib-visibility-button:hover {
