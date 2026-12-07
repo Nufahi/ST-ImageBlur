@@ -22,8 +22,11 @@
     };
 
     let observer = null;
+    let observedChat = null;
     let touchTimer = null;
     let i18n = {};
+    let refreshFrame = 0;
+    const sourceHashes = new WeakMap();
     const eventBindings = [];
 
     function settings() {
@@ -99,7 +102,13 @@
         const messageId = message?.getAttribute('mesid') || 'unknown';
         const images = message ? Array.from(message.querySelectorAll(`.mes_text ${IMAGE_MATCH_SELECTOR}`)) : [image];
         const index = Math.max(0, images.indexOf(image));
-        return `${messageId}:${index}:${hash(image.currentSrc || image.src || '')}`;
+        const src = image.currentSrc || image.src || '';
+        let cached = sourceHashes.get(image);
+        if (cached?.src !== src) {
+            cached = { src, hash: hash(src) };
+            sourceHashes.set(image, cached);
+        }
+        return `${messageId}:${index}:${cached.hash}`;
     }
 
     function visibilitySet(name, create = false) {
@@ -116,7 +125,7 @@
         if (!(image instanceof HTMLImageElement) || !image.matches(IMAGE_SELECTOR)) return false;
         if (image.classList.contains('iig-error-image') || image.closest('.iig-error-placeholder, .iig-error-wrapper, .iig-error-wrap')) return false;
         const src = (image.getAttribute('src') || '').trim();
-        return Boolean(src) && !src.includes('[IMG:') && !src.toUpperCase().includes('%5BIMG%3A');
+        return Boolean(src) && (/^data:image\/[^;,]+;base64,/i.test(src) || !/\[IMG:|%5BIMG%3A/i.test(src));
     }
 
     function isLoadedImage(image) {
@@ -132,25 +141,25 @@
         cleanLegacyImageControls(image);
         const state = settings();
         const enabled = state.enabled;
-        const key = imageKey(image);
-        const isHidden = enabled && (state.hideByDefault
-            ? !visibilitySet('revealed').has(key)
-            : visibilitySet('hidden').has(key));
+        if (!enabled) {
+            if (image.classList.contains('stib-image')) cleanImage(image);
+            return;
+        }
+        const exceptions = state[state.hideByDefault ? 'revealed' : 'hidden'][chatKey()];
+        const overridden = Array.isArray(exceptions) && exceptions.length > 0 && exceptions.includes(imageKey(image));
+        const isHidden = state.hideByDefault !== overridden;
         image.classList.toggle('stib-image', enabled);
         image.classList.toggle('stib-blurred', isHidden);
-        image.style.setProperty('--stib-blur', `${state.blur}px`);
-        image.style.setProperty('--stib-dim', `${state.dim / 100}`);
 
-        if (enabled && isLoadedImage(image)) {
+        if (isLoadedImage(image)) {
             const button = ensureButton(image);
             const label = isHidden ? t('image.reveal') : t('image.hide');
+            if (button.getAttribute('aria-pressed') === String(isHidden) && button.title === label) return;
             button.classList.toggle('stib-is-hidden', isHidden);
             button.setAttribute('aria-pressed', String(isHidden));
             button.setAttribute('aria-label', label);
             button.title = label;
             button.innerHTML = `<i class="fa-solid ${isHidden ? 'fa-eye' : 'fa-eye-slash'}" aria-hidden="true"></i>`;
-        } else if (!enabled) {
-            cleanImage(image);
         } else {
             image.closest(IMAGE_HOST_SELECTOR + ', .stib-image-wrapper')?.querySelector(`:scope > .${BUTTON_CLASS}`)?.remove();
         }
@@ -212,9 +221,10 @@
         if (wrapper?.classList.contains('stib-image-wrapper')) wrapper.replaceWith(image);
     }
 
-    function scan(root = document) {
-        if (root instanceof HTMLImageElement && root.matches(IMAGE_SELECTOR)) applyAppearance(root);
-        root.querySelectorAll?.(IMAGE_SELECTOR).forEach(applyAppearance);
+    function updateFilter() {
+        const state = settings();
+        document.documentElement.style.setProperty('--stib-blur', `${state.blur}px`);
+        document.documentElement.style.setProperty('--stib-dim', String(state.dim / 100));
     }
 
     function refresh() {
@@ -316,13 +326,13 @@
             settings().blur = Number(event.target.value);
             panel.querySelector('#stib-blur-value').value = `${event.target.value}px`;
             save();
-            refresh();
+            updateFilter();
         });
         panel.querySelector('#stib-dim').addEventListener('input', (event) => {
             settings().dim = Number(event.target.value);
             panel.querySelector('#stib-dim-value').value = `${event.target.value}%`;
             save();
-            refresh();
+            updateFilter();
         });
         return true;
     }
@@ -337,7 +347,7 @@
 
     async function init() {
         await loadI18n();
-        settings();
+        updateFilter();
         addSettings();
         const settingsTimer = setInterval(() => {
             if (addSettings()) clearInterval(settingsTimer);
@@ -348,22 +358,41 @@
         document.addEventListener('load', onImageStateChange, true);
         document.addEventListener('error', onImageStateChange, true);
         observer = new MutationObserver((records) => {
+            const images = new Set();
             for (const record of records) {
-                if (record.type === 'attributes') applyAppearance(record.target);
+                if (record.type === 'attributes' && record.target instanceof HTMLImageElement) images.add(record.target);
                 record.addedNodes.forEach((node) => {
-                    if (node instanceof Element) scan(node);
+                    if (node instanceof HTMLImageElement) images.add(node);
+                    else if (node instanceof Element && node.childElementCount && node.isConnected) {
+                        node.querySelectorAll(IMAGE_MATCH_SELECTOR).forEach(image => images.add(image));
+                    }
                 });
             }
+            for (const image of images) {
+                if (image.isConnected && image.matches(`${IMAGE_MATCH_SELECTOR}, .stib-image`)) applyAppearance(image);
+            }
         });
-        const chat = document.getElementById('chat');
-        if (chat) observer.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class', 'data-iig-instruction'] });
+        function observeChat() {
+            const chat = document.getElementById('chat');
+            if (chat === observedChat) return;
+            observer.disconnect();
+            observedChat = chat;
+            if (chat) observer.observe(chat, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class', 'data-iig-instruction'] });
+        }
+        observeChat();
 
-        ['CHARACTER_MESSAGE_RENDERED', 'USER_MESSAGE_RENDERED', 'MESSAGE_SWIPED', 'MESSAGE_UPDATED', 'MORE_MESSAGES_LOADED', 'CHAT_CHANGED']
-            .forEach((name) => bindEvent(name, () => setTimeout(refresh, 0)));
-        scan();
+        bindEvent('CHAT_CHANGED', () => {
+            cancelAnimationFrame(refreshFrame);
+            refreshFrame = requestAnimationFrame(() => {
+                observeChat();
+                refresh();
+            });
+        });
+        refresh();
 
         window.__stImageBlurDispose = () => {
             clearInterval(settingsTimer);
+            cancelAnimationFrame(refreshFrame);
             observer?.disconnect();
             document.removeEventListener('click', onClick, true);
             document.removeEventListener('pointerdown', onPointerDown, true);
@@ -374,6 +403,8 @@
             eventBindings.forEach(([event, handler]) => ctx?.eventSource?.removeListener?.(event, handler));
             document.querySelectorAll(`${IMAGE_SELECTOR}, img.stib-image`).forEach(cleanImage);
             document.getElementById('stib-settings')?.remove();
+            document.documentElement.style.removeProperty('--stib-blur');
+            document.documentElement.style.removeProperty('--stib-dim');
             delete window.__stImageBlurDispose;
         };
         console.log(`${LOG} initialized.`);

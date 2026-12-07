@@ -9,12 +9,11 @@
 #chat .mes .mes_text img.stib-image {
     max-width: 100%;
     height: auto;
-    transition: filter 180ms ease, transform 180ms ease, opacity 180ms ease;
+    transition: none;
 }
 
 #chat .mes .mes_text img.stib-image.stib-blurred {
     filter: blur(var(--stib-blur, 28px)) brightness(var(--stib-dim, 0.45));
-    transform: scale(0.985);
 }
 
 #chat .mes .mes_text .stib-image-wrapper {
@@ -41,8 +40,6 @@
     border-radius: 8px;
     cursor: pointer;
     line-height: 1;
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
     transition: background 150ms ease, transform 150ms ease, opacity 150ms ease;
     -webkit-tap-highlight-color: transparent;
     opacity: 0;
